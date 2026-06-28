@@ -1,0 +1,204 @@
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --font-size: 16px;
+
+  /* Brand — Mocca Brown */
+  --brand: #412D15;
+  --brand-hover: #2e1e0a;
+  --brand-foreground: #E1DCC9;
+
+  --primary: var(--brand);
+  --primary-dark: var(--brand-hover);
+  --primary-foreground: var(--brand-foreground);
+
+  /* Accents */
+  --sage: #B0BA99;
+  --sage-soft: #f0f2ec;
+  --mocca: #412D15;
+  --mocca-soft: #f5efe6;
+
+  /* Warm neutrals — Beige/Coffee */
+  --background: #F7F4EE;
+  --foreground: #1F150C;
+  --card: #FDFCF9;
+  --card-foreground: #1F150C;
+
+  --secondary: #EDE8DC;
+  --secondary-foreground: #412D15;
+  --muted: #EDE8DC;
+  --muted-foreground: #7a6247;
+
+  --border: #D8D0BE;
+  --input: #D8D0BE;
+  --input-background: #FDFCF9;
+  --ring: #B0BA99;
+
+  --destructive: #c0392b;
+  --success: #4a7c59;
+  --warning: #c07d3a;
+  --info: #5b7fa6;
+
+  --radius: 0.75rem;
+
+  /* Section surfaces */
+  --surface-warm: #F7F4EE;
+  --surface-beige: #E1DCC9;
+  --surface-sage: #f0f2ec;
+  --surface-mocca: #f5efe6;
+  --surface-stone: #EDE8DC;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-dark: var(--primary-dark);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-input-background: var(--input-background);
+  --color-ring: var(--ring);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-amber: var(--amber);
+  --color-indigo: var(--indigo);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 4px);
+  --radius-xl: calc(var(--radius) + 8px);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    transition: background-color 0.25s ease, border-color 0.25s ease, color 0.15s ease;
+  }
+
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+
+  /* Custom Premium Scrollbar */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(65, 45, 21, 0.18);
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(65, 45, 21, 0.35);
+  }
+  
+  html.dark ::-webkit-scrollbar-thumb {
+    background: rgba(176, 186, 153, 0.2);
+  }
+  html.dark ::-webkit-scrollbar-thumb:hover {
+    background: rgba(176, 186, 153, 0.4);
+  }
+
+
+  /* ─── DARK MODE ─── */
+  html.dark {
+    --background: #120d08;
+    --foreground: #E1DCC9;
+    --card: #1d1409;
+    --card-foreground: #E1DCC9;
+
+    --secondary: #2a1d0f;
+    --secondary-foreground: #B0BA99;
+    --muted: #2a1d0f;
+    --muted-foreground: #8a7060;
+
+    --border: #3a2a18;
+    --input: #3a2a18;
+    --input-background: #1d1409;
+    --ring: #B0BA99;
+
+    --brand: #B0BA99;
+    --brand-hover: #c8d0b5;
+    --brand-foreground: #1F150C;
+    --primary: var(--brand);
+    --primary-dark: var(--brand-hover);
+    --primary-foreground: var(--brand-foreground);
+
+    --surface-warm: #120d08;
+    --surface-beige: #1d1409;
+    --surface-sage: #1a1f14;
+    --surface-mocca: #1d1409;
+    --surface-stone: #2a1d0f;
+  }
+}
+
+
+@layer utilities {
+  .text-label {
+    @apply text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground;
+  }
+
+  .text-hero {
+    @apply text-[2rem] sm:text-[2.75rem] lg:text-[3.25rem] font-extrabold tracking-tight leading-[1.08];
+  }
+
+  .text-section-title {
+    @apply text-xl sm:text-2xl font-bold tracking-tight;
+  }
+
+  .text-subtitle {
+    @apply text-sm text-muted-foreground leading-relaxed;
+  }
+
+  .text-price {
+    @apply text-lg font-bold tracking-tight;
+  }
+
+  .text-price-lg {
+    @apply text-xl sm:text-2xl font-extrabold tracking-tight;
+  }
+
+  .container-app {
+    @apply max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8;
+  }
+
+  .bg-surface-warm {
+    background: var(--surface-warm);
+  }
+  .bg-surface-beige {
+    background: linear-gradient(135deg, #E1DCC9 0%, #F7F4EE 100%);
+  }
+  .bg-surface-sage {
+    background: linear-gradient(160deg, #f0f2ec 0%, #F7F4EE 70%);
+  }
+  .bg-surface-mocca {
+    background: linear-gradient(160deg, #f5efe6 0%, #F7F4EE 65%);
+  }
+  .bg-surface-stone {
+    background: var(--surface-stone);
+  }
+
+  .page-gradient-top {
+    background: linear-gradient(180deg, #F7F4EE 0%, #FDFCF9 120px);
+  }
+
+  .input-field {
+    @apply w-full rounded-xl border border-border bg-white px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-ring;
+  }
+
+  .chip {
+    @apply inline-flex items-center rounded-full border border-border bg-white px-4 py-2 text-sm font-medium hover:bg-secondary transition-colors;
+  }
+  .chip-active {
+    @apply border-stone-800 bg-stone-900 text-white;
+  }
+}
