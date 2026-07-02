@@ -1,22 +1,17 @@
 import { useState } from 'react'
-import { Inbox, CalendarDays, Clock } from 'lucide-react'
+import { Inbox, CalendarDays, Clock, Loader2 } from 'lucide-react'
 import { Badge } from './Badge'
 import { EmptyState } from './EmptyState'
-import { LoadingSpinner } from './LoadingSpinner'
 import { QueryError } from '../../components/QueryError'
-import { useBookingsQuery, useRequestBookingRenewalMutation } from '../../hooks/queries'
-import { useTheme } from '../../context/ThemeContext'
+import { useBookingsQuery } from '../../hooks/queries'
 import { formatPrice } from '../../api/roomUtils'
 import { toast } from 'sonner'
 
+/**
+ * BookingHistory — shows booking status, check-in/out, duration.
+ * Payment receipt upload is handled separately in PaymentHistory.
+ */
 export function BookingHistory({ user }) {
-  const { theme } = useTheme()
-  const isDark = theme === 'dark'
-
-  const D = isDark
-    ? { bg: '#120d08', card: '#1d1409', cardHover: '#231808', border: '#3a2a18', text: '#E1DCC9', muted: '#8a7060', sub: '#5a4030' }
-    : { bg: '#F7F4EE', card: '#FDFCF9', cardHover: '#f5f0e8', border: '#D8D0BE', text: '#1F150C', muted: '#7a6247', sub: '#b8a898' }
-
   const { data, isLoading, isError, refetch } = useBookingsQuery()
   const bookings = Array.isArray(data) ? data : []
   const userBookings = bookings.filter(
@@ -25,144 +20,93 @@ export function BookingHistory({ user }) {
 
   if (isLoading) {
     return (
-      <div className="flex min-h-[300px] items-center justify-center rounded-3xl p-8"
-        style={{ background: D.card, border: `1px solid ${D.border}` }}>
-        <LoadingSpinner />
+      <div className="flex flex-col items-center justify-center py-20 gap-3" style={{ color: 'var(--muted-foreground)' }}>
+        <Loader2 className="h-7 w-7 animate-spin" style={{ color: 'var(--primary)' }} />
+        <span className="text-sm">Memuat data booking…</span>
       </div>
     )
   }
 
   if (isError) {
     return (
-      <div className="rounded-3xl p-8" style={{ background: D.card, border: `1px solid ${D.border}` }}>
+      <div className="rounded-2xl p-8" style={{ background: 'var(--card)', border: '1px solid var(--border)' }}>
         <QueryError message="Gagal memuat histori booking." onRetry={refetch} />
       </div>
     )
   }
 
+  if (userBookings.length === 0) {
+    return (
+      <EmptyState
+        title="Belum Ada Booking"
+        description="Anda belum memesan kamar kost apa pun saat ini."
+        actionLabel="Cari Kamar"
+        actionHref="/rooms"
+      />
+    )
+  }
+
   return (
-    <div className="rounded-3xl overflow-hidden" style={{ background: D.card, border: `1px solid ${D.border}` }}>
+    <div className="rounded-2xl overflow-hidden" style={{ background: 'var(--card)', border: '1px solid var(--border)' }}>
       {/* Header */}
-      <div className="px-6 py-5" style={{ borderBottom: `1px solid ${D.border}`, background: isDark ? '#231808' : '#f5f0e8' }}>
-        <h2 className="text-lg font-bold" style={{ color: D.text }}>Histori Booking Anda</h2>
-        <p className="text-xs mt-1" style={{ color: D.muted }}>
+      <div className="px-6 py-5" style={{ borderBottom: '1px solid var(--border)', background: 'var(--secondary)' }}>
+        <h2 className="text-lg font-bold" style={{ color: 'var(--foreground)' }}>Histori Booking</h2>
+        <p className="text-xs mt-1" style={{ color: 'var(--muted-foreground)' }}>
           Daftar pesanan kamar kost Anda yang sedang diproses maupun telah disetujui.
+          Untuk upload bukti pembayaran, gunakan menu <strong>Histori Pembayaran</strong>.
         </p>
       </div>
 
-      {userBookings.length === 0 ? (
-        <EmptyState
-          icon={Inbox}
-          title="Belum ada pesanan"
-          description="Anda belum memiliki riwayat booking. Temukan kamar kost yang cocok sekarang."
-          actionLabel="Cari Kamar"
-          actionHref="/rooms"
-        />
-      ) : (
-        <div style={{ divideColor: D.border }}>
-          {userBookings.map((b, i) => {
-            const waMessage = `Halo Pak RT, saya ingin menanyakan status booking saya untuk kamar ${b.room?.name || 'Kost'}. (Booking ID: ${b.id})`
-            return (
-              <BookingHistoryItem 
-                key={b.id} 
-                booking={b} 
-                D={D} 
-                waMessage={waMessage} 
-                isFirst={i === 0} 
-                refetch={refetch}
-              />
-            )
-          })}
-        </div>
-      )}
+      <div>
+        {userBookings.map((b, i) => {
+          const waMessage = `Halo Pak RT, saya ingin menanyakan status booking saya untuk kamar ${b.room?.name || 'Kost'}. (Booking ID: ${b.id})`
+          return (
+            <BookingHistoryItem
+              key={b.id}
+              booking={b}
+              waMessage={waMessage}
+              isFirst={i === 0}
+            />
+          )
+        })}
+      </div>
     </div>
   )
 }
 
-function BookingHistoryItem({ booking: b, D, waMessage, isFirst, refetch }) {
+function BookingHistoryItem({ booking: b, waMessage, isFirst }) {
   const [isRenewing, setIsRenewing] = useState(false)
   const [renewMonths, setRenewMonths] = useState(1)
-  const [isUploading, setIsUploading] = useState(false)
-  const requestRenewalMutation = useRequestBookingRenewalMutation()
 
-  const { theme } = useTheme()
-  const isDark = theme === 'dark'
+  const roomPrice = Number(b.room?.price) || 0
+  const duration = Number(b.duration_months) || 1
+  const totalPrice = roomPrice * duration
 
-  const handleFileChange = async (e) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-
-    setIsUploading(true)
-    const uploadToast = toast.loading('Mengunggah bukti transfer...')
-
-    const reader = new FileReader()
-    reader.readAsDataURL(file)
-    reader.onload = async () => {
-      try {
-        const base64Image = reader.result
-        const token = localStorage.getItem('token')
-        const response = await fetch(`${import.meta.env.VITE_API_URL}/bookings/${b.id}/payment-receipt`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
-          body: JSON.stringify({ image: base64Image }),
-        })
-
-        if (!response.ok) {
-          throw new Error('Gagal mengunggah')
-        }
-
-        toast.success('Bukti transfer berhasil diunggah!', { id: uploadToast })
-        if (typeof refetch === 'function') refetch()
-      } catch (err) {
-        toast.error('Gagal mengunggah bukti transfer.', { id: uploadToast })
-      } finally {
-        setIsUploading(false)
-      }
-    }
-    reader.onerror = () => {
-      toast.error('Gagal membaca file gambar.', { id: uploadToast })
-      setIsUploading(false)
-    }
-  }
-
-  const totalPrice = b.room ? Number(b.room.price) * Number(b.duration_months || 1) : 0
   const statusLabel =
-    b.status === 'confirmed' || b.status === 'accepted' ? 'Disetujui'
-    : b.status === 'pending' ? 'Menunggu'
+    b.status === 'confirmed' || b.status === 'accepted' ? 'Aktif'
+    : b.status === 'pending' ? 'Menunggu Konfirmasi'
     : b.status === 'rejected' ? 'Ditolak'
-    : b.status === 'ended' ? 'Selesai'
-    : b.status
+    : 'Selesai'
+
   const statusBadgeVariant =
     b.status === 'confirmed' || b.status === 'accepted' ? 'available'
     : b.status === 'pending' ? 'booked'
     : 'default'
 
-  const handleRenew = async () => {
-    try {
-      await requestRenewalMutation.mutateAsync({ id: b.id, durationMonths: Number(renewMonths) })
-      setIsRenewing(false)
-      toast.success('Permintaan perpanjangan berhasil diajukan!')
-    } catch (err) {
-      toast.error('Gagal mengajukan perpanjangan sewa.')
-    }
-  }
-
   return (
     <div
-      className="p-6 flex flex-col md:flex-row md:items-center justify-between gap-6 transition-colors duration-200"
+      className="p-6 flex flex-col md:flex-row md:items-start justify-between gap-6 transition-colors duration-200"
       style={{
-        borderTop: !isFirst ? `1px solid ${D.border}` : 'none',
+        borderTop: !isFirst ? '1px solid var(--border)' : 'none',
         background: 'transparent',
       }}
-      onMouseEnter={e => e.currentTarget.style.background = D.cardHover}
+      onMouseEnter={e => e.currentTarget.style.background = 'var(--secondary)'}
       onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
     >
-      <div className="space-y-3 flex-1">
-        <div className="flex items-center gap-3 flex-wrap">
-          <h3 className="font-bold text-base" style={{ color: D.text }}>
+      <div className="space-y-2.5 flex-1">
+        {/* Title + badge row */}
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <h3 className="font-bold text-base" style={{ color: 'var(--foreground)' }}>
             {b.room?.name || 'Kamar Kost'}
           </h3>
           <Badge variant={statusBadgeVariant}>{statusLabel}</Badge>
@@ -171,131 +115,80 @@ function BookingHistoryItem({ booking: b, D, waMessage, isFirst, refetch }) {
           )}
         </div>
 
-        <div className="flex flex-wrap gap-x-6 gap-y-2 text-xs" style={{ color: D.muted }}>
+        {/* Booking ID */}
+        <p className="text-[11px]" style={{ color: 'var(--muted-foreground)' }}>
+          Booking ID: <span className="font-mono font-semibold">#{b.id}</span>
+        </p>
+
+        {/* Date & duration info */}
+        <div className="flex flex-wrap gap-x-5 gap-y-1.5 text-xs" style={{ color: 'var(--muted-foreground)' }}>
           <span className="flex items-center gap-1.5">
-            <CalendarDays className="h-4 w-4 shrink-0" style={{ color: '#B0BA99' }} />
+            <CalendarDays className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent, #c79a63)' }} />
             Mulai: {b.check_in ? String(b.check_in).slice(0, 10) : '—'}
           </span>
           <span className="flex items-center gap-1.5">
-            <CalendarDays className="h-4 w-4 shrink-0" style={{ color: '#B0BA99' }} />
+            <CalendarDays className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent, #c79a63)' }} />
             Selesai: {b.check_out ? String(b.check_out).slice(0, 10) : '—'}
           </span>
           <span className="flex items-center gap-1.5">
-            <Clock className="h-4 w-4 shrink-0" style={{ color: '#B0BA99' }} />
+            <Clock className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--accent, #c79a63)' }} />
             Durasi: {b.duration_months || 1} Bulan
           </span>
         </div>
 
-        <div className="text-sm font-semibold pt-1" style={{ color: D.text }}>
+        {/* Total cost */}
+        <div className="text-sm font-semibold" style={{ color: 'var(--foreground)' }}>
           Total Biaya:{' '}
-          <span style={{ color: '#B0BA99' }}>{formatPrice(totalPrice)}</span>
+          <span style={{ color: 'var(--accent, #c79a63)' }}>{formatPrice(totalPrice)}</span>
         </div>
 
-        {/* Form Perpanjang */}
+        {/* Renewal duration picker */}
         {isRenewing && (
-          <div className="pt-3 flex items-center gap-2 flex-wrap">
-            <label className="text-xs font-semibold" style={{ color: D.text }}>Pilih Durasi:</label>
+          <div className="pt-2 flex items-center gap-2 flex-wrap">
+            <label className="text-xs font-semibold" style={{ color: 'var(--foreground)' }}>Pilih Durasi:</label>
             <select
               value={renewMonths}
               onChange={(e) => setRenewMonths(e.target.value)}
-              className="text-xs px-2.5 py-1.5 rounded-lg border bg-[#F7F4EE] outline-none"
-              style={{ borderColor: D.border, color: D.text }}
+              className="text-xs px-2.5 py-1.5 rounded-lg border outline-none"
+              style={{ borderColor: 'var(--border)', color: 'var(--foreground)', background: 'var(--card)' }}
             >
               <option value={1}>1 Bulan</option>
               <option value={3}>3 Bulan</option>
               <option value={6}>6 Bulan</option>
               <option value={12}>12 Bulan</option>
             </select>
-            <button
-              onClick={handleRenew}
-              className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-[#412D15] text-[#E1DCC9] cursor-pointer hover:bg-black transition-colors"
-            >
-              Ajukan
-            </button>
-            <button
-              onClick={() => setIsRenewing(false)}
-              className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-stone-200 text-stone-700 cursor-pointer hover:bg-stone-300 transition-colors"
-            >
-              Batal
-            </button>
           </div>
         )}
       </div>
 
-      <div className="flex flex-wrap sm:items-center gap-3">
-        {/* Bukti Transfer Upload / Status */}
+      {/* Action buttons */}
+      <div className="flex flex-wrap sm:items-center gap-2.5">
+        {/* Payment status indicator — user sees this, upload is in PaymentHistory */}
         {b.status === 'pending' && (
-          <div className="flex items-center gap-2 flex-wrap">
-            {b.payment_receipt ? (
-              <>
-                <a
-                  href={b.payment_receipt}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-1.5 rounded-2xl px-4 py-2.5 text-xs font-semibold transition-all duration-200 border cursor-pointer"
-                  style={{ borderColor: D.border, color: D.text, background: isDark ? 'rgba(176,186,153,0.06)' : 'rgba(65,45,21,0.04)' }}
-                >
-                  Lihat Bukti Bayar
-                </a>
-                <label className="inline-flex items-center justify-center gap-1.5 rounded-2xl px-4 py-2.5 text-xs font-semibold transition-all duration-200 text-stone-700 bg-stone-100 hover:bg-stone-200 cursor-pointer">
-                  <span>Ganti Bukti</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleFileChange}
-                    disabled={isUploading}
-                    className="hidden"
-                  />
-                </label>
-              </>
-            ) : (
-              <label
-                className="inline-flex items-center justify-center gap-1.5 rounded-2xl px-4 py-2.5 text-xs font-bold transition-all duration-200 text-white cursor-pointer shadow-sm active:scale-95"
-                style={{
-                  background: isDark ? 'linear-gradient(135deg,#B0BA99,#8a9478)' : 'linear-gradient(135deg,#412D15,#2e1e0a)',
-                  color: isDark ? '#1F150C' : '#E1DCC9'
-                }}
-              >
-                <span>Upload Bukti Bayar</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handleFileChange}
-                  disabled={isUploading}
-                  className="hidden"
-                />
-              </label>
-            )}
-          </div>
-        )}
-
-        {/* Tombol Perpanjang */}
-        {b.status === 'accepted' && !b.renewal_requested && !isRenewing && (
-          <button
-            onClick={() => setIsRenewing(true)}
-            className="inline-flex items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-semibold transition-all duration-200 cursor-pointer hover:opacity-95"
-            style={{ background: '#412D15', color: '#E1DCC9' }}
+          <span
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border"
+            style={{
+              borderColor: b.payment_receipt ? 'var(--primary)' : 'var(--accent, #c79a63)',
+              color: b.payment_receipt ? 'var(--primary)' : 'var(--accent, #c79a63)',
+              background: 'transparent',
+            }}
           >
-            Perpanjang Sewa
-          </button>
+            {b.payment_receipt ? '✓ Bukti terunggah' : '⏳ Menunggu bukti bayar'}
+          </span>
         )}
 
         <a
           href={`https://wa.me/6281234567890?text=${encodeURIComponent(waMessage)}`}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center justify-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-semibold transition-all duration-200 border"
+          className="inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold transition-all duration-200 border cursor-pointer"
           style={{
-            background: isDark ? 'rgba(37,211,102,0.1)' : 'rgba(37,211,102,0.06)',
-            color: isDark ? '#4ade80' : '#15803d',
-            borderColor: isDark ? 'rgba(74,222,128,0.25)' : 'rgba(21,128,61,0.25)'
+            borderColor: 'var(--border)',
+            color: 'var(--foreground)',
+            background: 'transparent',
           }}
-          onMouseEnter={e => {
-            e.currentTarget.style.background = isDark ? 'rgba(37,211,102,0.18)' : 'rgba(37,211,102,0.12)'
-          }}
-          onMouseLeave={e => {
-            e.currentTarget.style.background = isDark ? 'rgba(37,211,102,0.1)' : 'rgba(37,211,102,0.06)'
-          }}
+          onMouseEnter={e => { e.currentTarget.style.background = 'var(--secondary)'; e.currentTarget.style.borderColor = 'var(--primary)' }}
+          onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.borderColor = 'var(--border)' }}
         >
           Hubungi Pak RT
         </a>

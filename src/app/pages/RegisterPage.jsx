@@ -4,34 +4,40 @@ import { useAuth } from '../../context/AuthContext'
 import { useTheme } from '../../context/ThemeContext'
 
 // ── InputField mengambil token T dari parent ──
-function InputField({ id, name, type = 'text', value, onChange, placeholder, required, autoComplete, icon: Icon, label, minLength, T }) {
+function InputField({ id, name, type = 'text', value, onChange, placeholder, required, autoComplete, icon: Icon, label, minLength, error, T }) {
   const [focused, setFocused] = useState(false)
+  const isDark = T.errorText === '#e08070' // Determine theme based on errorText color token
+  const errColor = error ? T.errorText : null
+
   return (
     <div>
-      <label htmlFor={id} className="block text-xs font-semibold mb-1.5" style={{ color: T.label }}>
+      <label htmlFor={id} className="block text-xs font-semibold mb-1.5" style={{ color: error ? T.errorText : T.label }}>
         {label}
       </label>
       <div className="relative">
         {Icon && (
           <Icon
             className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4"
-            style={{ color: focused ? T.inputFocusBorder : T.iconColor, transition: 'color 0.2s' }}
+            style={{ color: error ? T.errorText : (focused ? T.inputFocusBorder : T.iconColor), transition: 'color 0.2s' }}
           />
         )}
         <input
           id={id} name={name} type={type} value={value} onChange={onChange}
           placeholder={placeholder} required={required} autoComplete={autoComplete} minLength={minLength}
-          onFocus={e => { setFocused(true); e.currentTarget.style.borderColor = T.inputFocusBorder; e.currentTarget.style.background = T.inputBgFocus }}
-          onBlur={e => { setFocused(false); e.currentTarget.style.borderColor = T.inputBorder; e.currentTarget.style.background = T.inputBg }}
+          onFocus={e => { setFocused(true); e.currentTarget.style.borderColor = error ? T.errorText : T.inputFocusBorder; e.currentTarget.style.background = T.inputBgFocus }}
+          onBlur={e => { setFocused(false); e.currentTarget.style.borderColor = error ? T.errorText : T.inputBorder; e.currentTarget.style.background = T.inputBg }}
           className="w-full text-sm rounded-2xl py-3 pr-4 transition-all duration-200 focus:outline-none"
           style={{
             paddingLeft: Icon ? '2.75rem' : '1rem',
             background: T.inputBg,
-            border: `1.5px solid ${T.inputBorder}`,
+            border: `1.5px solid ${error ? T.errorText : T.inputBorder}`,
             color: T.inputText,
           }}
         />
       </div>
+      {error && (
+        <p className="text-[10px] mt-1 font-semibold" style={{ color: T.errorText }}>{error}</p>
+      )}
     </div>
   )
 }
@@ -99,30 +105,182 @@ export function RegisterPage() {
   }
 
   const [form, setForm] = useState({ name: '', email: '', phone: '', password: '', password_confirmation: '' })
+  const [errors, setErrors] = useState({ name: '', email: '', phone: '', password: '', password_confirmation: '' })
   const [showPass, setShowPass] = useState(false)
   const [showConfirm, setShowConfirm] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
 
-  const handleChange = e => setForm({ ...form, [e.target.name]: e.target.value })
+  const handleChange = e => {
+    const { name, value } = e.target
+    setForm(prev => ({ ...prev, [name]: value }))
+
+    // Realtime validations
+    if (name === 'name') {
+      const nameRegex = /^[a-zA-Z\s]*$/
+      if (value.length > 0 && value.trim().length < 2) {
+        setErrors(prev => ({ ...prev, name: 'Nama lengkap minimal 2 karakter.' }))
+      } else if (!nameRegex.test(value)) {
+        setErrors(prev => ({ ...prev, name: 'Nama lengkap hanya boleh berisi huruf alfabet dan spasi.' }))
+      } else {
+        setErrors(prev => ({ ...prev, name: '' }))
+      }
+    }
+
+    if (name === 'phone') {
+      // Indonesian phone: 08xxxxxxxxx or +628xxxxxxxxx (9-15 digits after prefix)
+      const phoneRegex = /^(08[1-9][0-9]{6,11}|\+628[1-9][0-9]{6,11})$/
+      if (value && !phoneRegex.test(value)) {
+        setErrors(prev => ({ ...prev, phone: 'Format: 08xx-xxxxxxxx atau +628xx-xxxxxxxx (nomor Indonesia).' }))
+      } else {
+        setErrors(prev => ({ ...prev, phone: '' }))
+      }
+    }
+
+    if (name === 'password') {
+      let passError = ''
+      if (value.length < 8) {
+        passError = 'Password wajib minimal 8 karakter.'
+      } else if (!/[A-Z]/.test(value)) {
+        passError = 'Password harus mengandung minimal satu huruf besar.'
+      } else if (!/[a-z]/.test(value)) {
+        passError = 'Password harus mengandung minimal satu huruf kecil.'
+      } else if (!/[!@#$%^&*(),.?":{}|<>_\-\[\]\\\/~\-+=]/.test(value)) {
+        passError = 'Password harus mengandung minimal satu simbol/spesial karakter.'
+      }
+      setErrors(prev => ({ ...prev, password: passError }))
+    }
+
+    if (name === 'password_confirmation') {
+      if (form.password && value !== form.password) {
+        setErrors(prev => ({ ...prev, password_confirmation: 'Konfirmasi password tidak cocok.' }))
+      } else {
+        setErrors(prev => ({ ...prev, password_confirmation: '' }))
+      }
+    }
+  }
 
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
+    
+    // Clear all general errors
+    setErrors({ name: '', email: '', phone: '', password: '', password_confirmation: '' })
+
+    // Name check — letters + spaces only, min 2 chars
+    const nameRegex = /^[a-zA-Z\s]+$/
+    if (!nameRegex.test(form.name.trim())) {
+      setErrors(prev => ({ ...prev, name: 'Nama lengkap hanya boleh mengandung huruf alfabet dan spasi.' }))
+      setError('Nama Lengkap tidak valid.')
+      return
+    }
+    if (form.name.trim().length < 2) {
+      setErrors(prev => ({ ...prev, name: 'Nama lengkap minimal 2 karakter.' }))
+      setError('Nama Lengkap terlalu pendek.')
+      return
+    }
+
+    // Disposable / temporary email blocklist
+    const disposableDomains = [
+      // Common disposable services
+      'mailinator.com', 'yopmail.com', '10minutemail.com', 'temp-mail.org',
+      'guerrillamail.com', 'sharklasers.com', 'dispostable.com', 'getairmail.com',
+      'maildrop.cc', 'mintemail.com', 'throwawaymail.com', 'tempmail.com',
+      'emailondash.com', 'generator.email', 'tempr.email', 'mailnesia.com',
+      'mailcatch.com', 'trashmail.com', 'trashmail.net', 'trashmail.me',
+      'trashmail.at', 'trashmail.io', 'guerrillamailblock.com', 'fakeinbox.com',
+      'getnada.com', 'spamgourmet.com', 'mailnull.com', 'spamgourmet.net',
+      'spamgourmet.org', 'discard.email', 'spam4.me', 'binkmail.com',
+      'bob.email', 'clrmail.com', 'drdrb.net', 'fakemail.net',
+      'filzmail.com', 'herp.in', 'incognitomail.com', 'jetable.fr.nf',
+      'junk.to', 'kasmail.com', 'klzlk.com', 'kurzepost.de',
+      'lookugly.com', 'lovemeleaveme.com', 'mailbidon.com', 'mailexpire.com',
+      'mailfreeonline.com', 'mailguard.me', 'mailin8r.com', 'mailmate.com',
+      'mailme24.com', 'mailmetrash.com', 'mailnew.com', 'mailnow.top',
+      'mailnull.com', 'mailscrap.com', 'mailslapping.com', 'mailszip.com',
+      'mailzilla.com', 'meltmail.com', 'momentics.ru', 'mt2009.com',
+      'mt2014.com', 'nada.email', 'nomail.pw', 'nowmymail.com',
+      'objectmail.com', 'oneoffmail.com', 'onewaymail.com', 'owlpic.com',
+      'pookmail.com', 'proxymail.eu.org', 'rcpt.at', 'rklips.com',
+      'rmqkr.net', 'rtrtr.com', 's0ny.net', 'safetymail.info',
+      'sendspamhere.com', 'shieldedmail.com', 'shiftmail.com', 'skeefmail.com',
+      'sl.pt', 'slopsbox.com', 'smellfear.com', 'snkmail.com',
+      'sofimail.com', 'sogetthis.com', 'solopilenadores.com', 'spam.la',
+      'spamfree24.org', 'spamgob.com', 'spaml.de', 'spamspot.com',
+      'spamthis.co.uk', 'spamthisplease.com', 'superrito.com', 'suremail.info',
+      'sweetxxx.de', 'tempalias.com', 'tempinbox.co.uk', 'tempinbox.com',
+      'temporaryemail.net', 'temporaryinbox.com', 'thanksnospam.info',
+      'thisisnotmyrealemail.com', 'throwam.com', 'throwam.net', 'tmail.com',
+      'tmailinator.com', 'trash-mail.at', 'trash-mail.com', 'trash-mail.de',
+      'trash-mail.io', 'trash-mail.net', 'trash2009.com', 'trash2010.com',
+      'trash2011.com', 'trashdevil.com', 'trashdevil.de', 'trashemail.de',
+      'trashimail.de', 'trashmail.at', 'trashmail.com', 'trashmail.de',
+      'trashmail.io', 'trashmail.me', 'trashmail.net', 'trashmailer.com',
+      'trillianpro.com', 'twinmail.de', 'tyldd.com', 'uggsrock.com',
+      'umail.net', 'uroid.com', 'wegwerfmail.de', 'wegwerfmail.net',
+      'wegwerfmail.org', 'willhackforfood.biz', 'wuzupmail.net',
+      'xagloo.com', 'xemaps.com', 'xents.com', 'xmaily.com',
+      'ybmwukt.com', 'yepmail.net', 'yopmail.fr', 'yopmail.gq',
+      'za.com', 'zehnminuten.de', 'zehnminutenmail.de', 'zoemail.org',
+      'zomg.info',
+    ]
+    const emailParts = form.email.split('@')
+    const domain = emailParts[1]?.toLowerCase()
+    if (!domain || disposableDomains.includes(domain)) {
+      setErrors(prev => ({ ...prev, email: 'Email menggunakan domain temporary/disposable yang tidak diizinkan.' }))
+      setError('Email domain tidak diizinkan.')
+      return
+    }
+
+    // Phone — Indonesian format: 08xx or +628xx
+    const phoneRegex = /^(08[1-9][0-9]{6,11}|\+628[1-9][0-9]{6,11})$/
+    if (!phoneRegex.test(form.phone)) {
+      setErrors(prev => ({ ...prev, phone: 'Nomor harus format Indonesia: 08xx-xxxxxxxx atau +628xx-xxxxxxxx.' }))
+      setError('Nomor WhatsApp tidak valid.')
+      return
+    }
+
+    // Password strength check
+    const password = form.password
+    let passError = ''
+    if (password.length < 8) {
+      passError = 'Password wajib minimal 8 karakter.'
+    } else if (!/[A-Z]/.test(password)) {
+      passError = 'Password harus mengandung minimal satu huruf besar.'
+    } else if (!/[a-z]/.test(password)) {
+      passError = 'Password harus mengandung minimal satu huruf kecil.'
+    } else if (!/[!@#$%^&*(),.?":{}|<>_\-\[\]\\\/~\-+=]/.test(password)) {
+      passError = 'Password harus mengandung minimal satu simbol/spesial karakter.'
+    }
+    
+    if (passError) {
+      setErrors(prev => ({ ...prev, password: passError }))
+      setError(passError)
+      return
+    }
+
     if (form.password !== form.password_confirmation) {
+      setErrors(prev => ({ ...prev, password_confirmation: 'Konfirmasi password tidak cocok.' }))
       setError('Password dan konfirmasi password tidak cocok.')
       return
     }
+
     setLoading(true)
     try {
-      await register({ name: form.name, email: form.email, phone: form.phone, password: form.password, password_confirmation: form.password_confirmation })
+      const res = await register({ name: form.name, email: form.email, phone: form.phone, password: form.password, password_confirmation: form.password_confirmation })
+      sessionStorage.setItem('sikos_verify_email', form.email)
+      if (res?._debug_otp) {
+        sessionStorage.setItem('sikos_verify_debug_otp', res._debug_otp)
+      }
       setSuccess(true)
-      setTimeout(() => { window.location.href = '/' }, 1500)
+      setTimeout(() => { window.location.href = '/verify' }, 1500)
     } catch (err) {
       setError(
         err.response?.data?.message ||
+        err.response?.data?.errors?.name?.[0] ||
         err.response?.data?.errors?.email?.[0] ||
+        err.response?.data?.errors?.phone?.[0] ||
         err.response?.data?.errors?.password?.[0] ||
         'Pendaftaran gagal. Periksa kembali data Anda.'
       )
@@ -185,24 +343,24 @@ export function RegisterPage() {
 
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Fields pakai komponen InputField dengan token T */}
-        <InputField id="reg-name"  name="name"  label="Nama Lengkap"    value={form.name}  onChange={handleChange} placeholder="Nama lengkap Anda"  required autoComplete="name"  icon={User}  T={T} />
-        <InputField id="reg-email" name="email" type="email" label="Email" value={form.email} onChange={handleChange} placeholder="email@contoh.com"   required autoComplete="email" icon={Mail}  T={T} />
-        <InputField id="reg-phone" name="phone" type="tel"   label="Nomor WhatsApp" value={form.phone} onChange={handleChange} placeholder="08xxxxxxxxxx" autoComplete="tel"   icon={Phone} T={T} />
+        <InputField id="reg-name"  name="name"  label="Nama Lengkap"    value={form.name}  onChange={handleChange} placeholder="Nama lengkap Anda"  required autoComplete="name"  icon={User} error={errors.name} T={T} />
+        <InputField id="reg-email" name="email" type="email" label="Email" value={form.email} onChange={handleChange} placeholder="email@contoh.com"   required autoComplete="email" icon={Mail} error={errors.email} T={T} />
+        <InputField id="reg-phone" name="phone" type="tel"   label="Nomor WhatsApp" value={form.phone} onChange={handleChange} placeholder="08xxxxxxxxxx" autoComplete="tel"   icon={Phone} error={errors.phone} T={T} />
 
         {/* Password row */}
         <div className="grid grid-cols-2 gap-3">
           {/* Password */}
           <div>
-            <label htmlFor="reg-password" className="block text-xs font-semibold mb-1.5" style={{ color: T.label }}>Password</label>
+            <label htmlFor="reg-password" className="block text-xs font-semibold mb-1.5" style={{ color: errors.password ? T.errorText : T.label }}>Password</label>
             <div className="relative">
-              <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4" style={{ color: T.iconColor }} />
+              <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4" style={{ color: errors.password ? T.errorText : T.iconColor }} />
               <input
                 id="reg-password" name="password" type={showPass ? 'text' : 'password'}
                 value={form.password} onChange={handleChange}
                 placeholder="Min. 8 karakter" required minLength={8} autoComplete="new-password"
-                style={passInputStyle}
-                onFocus={e => { e.currentTarget.style.borderColor = T.inputFocusBorder; e.currentTarget.style.background = T.inputBgFocus }}
-                onBlur={e => { e.currentTarget.style.borderColor = T.inputBorder; e.currentTarget.style.background = T.inputBg }}
+                style={{ ...passInputStyle, border: `1.5px solid ${errors.password ? T.errorText : T.inputBorder}` }}
+                onFocus={e => { e.currentTarget.style.borderColor = errors.password ? T.errorText : T.inputFocusBorder; e.currentTarget.style.background = T.inputBgFocus }}
+                onBlur={e => { e.currentTarget.style.borderColor = errors.password ? T.errorText : T.inputBorder; e.currentTarget.style.background = T.inputBg }}
               />
               <button type="button" tabIndex={-1}
                 onClick={() => setShowPass(v => !v)}
@@ -214,20 +372,23 @@ export function RegisterPage() {
                 {showPass ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
               </button>
             </div>
+            {errors.password && (
+              <p className="text-[10px] mt-1 font-semibold" style={{ color: T.errorText }}>{errors.password}</p>
+            )}
           </div>
 
           {/* Confirm */}
           <div>
-            <label htmlFor="reg-pass-confirm" className="block text-xs font-semibold mb-1.5" style={{ color: T.label }}>Ulangi</label>
+            <label htmlFor="reg-pass-confirm" className="block text-xs font-semibold mb-1.5" style={{ color: errors.password_confirmation ? T.errorText : T.label }}>Ulangi</label>
             <div className="relative">
-              <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4" style={{ color: T.iconColor }} />
+              <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4" style={{ color: errors.password_confirmation ? T.errorText : T.iconColor }} />
               <input
                 id="reg-pass-confirm" name="password_confirmation" type={showConfirm ? 'text' : 'password'}
                 value={form.password_confirmation} onChange={handleChange}
                 placeholder="Ulangi password" required minLength={8} autoComplete="new-password"
-                style={passInputStyle}
-                onFocus={e => { e.currentTarget.style.borderColor = T.inputFocusBorder; e.currentTarget.style.background = T.inputBgFocus }}
-                onBlur={e => { e.currentTarget.style.borderColor = T.inputBorder; e.currentTarget.style.background = T.inputBg }}
+                style={{ ...passInputStyle, border: `1.5px solid ${errors.password_confirmation ? T.errorText : T.inputBorder}` }}
+                onFocus={e => { e.currentTarget.style.borderColor = errors.password_confirmation ? T.errorText : T.inputFocusBorder; e.currentTarget.style.background = T.inputBgFocus }}
+                onBlur={e => { e.currentTarget.style.borderColor = errors.password_confirmation ? T.errorText : T.inputBorder; e.currentTarget.style.background = T.inputBg }}
               />
               <button type="button" tabIndex={-1}
                 onClick={() => setShowConfirm(v => !v)}
@@ -239,6 +400,9 @@ export function RegisterPage() {
                 {showConfirm ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
               </button>
             </div>
+            {errors.password_confirmation && (
+              <p className="text-[10px] mt-1 font-semibold" style={{ color: T.errorText }}>{errors.password_confirmation}</p>
+            )}
           </div>
         </div>
 
