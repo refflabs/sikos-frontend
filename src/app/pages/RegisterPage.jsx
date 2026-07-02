@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Eye, EyeOff, User, Mail, Phone, Lock, CheckCircle } from 'lucide-react'
+import { parsePhoneNumber, isValidPhoneNumber } from 'libphonenumber-js'
 import { useAuth } from '../../context/AuthContext'
 import { useTheme } from '../../context/ThemeContext'
 
@@ -129,10 +130,19 @@ export function RegisterPage() {
     }
 
     if (name === 'phone') {
-      // Indonesian phone: 08xxxxxxxxx or +628xxxxxxxxx (9-15 digits after prefix)
-      const phoneRegex = /^(08[1-9][0-9]{6,11}|\+628[1-9][0-9]{6,11})$/
-      if (value && !phoneRegex.test(value)) {
-        setErrors(prev => ({ ...prev, phone: 'Format: 08xx-xxxxxxxx atau +628xx-xxxxxxxx (nomor Indonesia).' }))
+      if (value) {
+        try {
+          // Accept both 08xx and +628xx formats for Indonesia
+          const normalised = value.startsWith('0') ? '+62' + value.slice(1) : value
+          const valid = isValidPhoneNumber(normalised, 'ID')
+          if (!valid) {
+            setErrors(prev => ({ ...prev, phone: 'Format: 08123456789 atau +6281234567890 (nomor Indonesia).' }))
+          } else {
+            setErrors(prev => ({ ...prev, phone: '' }))
+          }
+        } catch {
+          setErrors(prev => ({ ...prev, phone: 'Nomor tidak valid.' }))
+        }
       } else {
         setErrors(prev => ({ ...prev, phone: '' }))
       }
@@ -233,10 +243,16 @@ export function RegisterPage() {
       return
     }
 
-    // Phone — Indonesian format: 08xx or +628xx
-    const phoneRegex = /^(08[1-9][0-9]{6,11}|\+628[1-9][0-9]{6,11})$/
-    if (!phoneRegex.test(form.phone)) {
-      setErrors(prev => ({ ...prev, phone: 'Nomor harus format Indonesia: 08xx-xxxxxxxx atau +628xx-xxxxxxxx.' }))
+    // Phone — Indonesian format via libphonenumber-js
+    try {
+      const normalised = form.phone.startsWith('0') ? '+62' + form.phone.slice(1) : form.phone
+      if (!isValidPhoneNumber(normalised, 'ID')) {
+        setErrors(prev => ({ ...prev, phone: 'Nomor harus format Indonesia: 08123456789 atau +6281234567890.' }))
+        setError('Nomor WhatsApp tidak valid.')
+        return
+      }
+    } catch {
+      setErrors(prev => ({ ...prev, phone: 'Nomor WhatsApp tidak dapat diverifikasi.' }))
       setError('Nomor WhatsApp tidak valid.')
       return
     }

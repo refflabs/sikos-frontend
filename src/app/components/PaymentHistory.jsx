@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { CalendarDays, CreditCard, ExternalLink, CheckCircle, AlertCircle, Clock, Upload, Loader2 } from 'lucide-react'
+import { CalendarDays, CreditCard, ExternalLink, CheckCircle, AlertCircle, Clock, Upload, Loader2, BookOpen, Receipt } from 'lucide-react'
 import { EmptyState } from './EmptyState'
+import { LedgerView } from './LedgerView'
 import { QueryError } from '../../components/QueryError'
 import { useBookingsQuery } from '../../hooks/queries'
 import { formatPrice } from '../../api/roomUtils'
@@ -18,6 +19,8 @@ export function PaymentHistory({ user }) {
     (b) => Number(b.user_id) === Number(user?.id) || Number(b.user?.id) === Number(user?.id)
   )
 
+  const [activeTab, setActiveTab] = useState('transactions') // 'transactions' | 'ledger'
+  const [uploadingId, setUploadingId] = useState(null)
   if (isLoading) {
     return (
       <div className="flex flex-col items-center justify-center py-20 gap-3" style={{ color: 'var(--muted-foreground)' }}>
@@ -37,18 +40,41 @@ export function PaymentHistory({ user }) {
 
   return (
     <div className="rounded-2xl overflow-hidden" style={{ background: 'var(--card)', border: '1px solid var(--border)' }}>
-      {/* Header */}
-      <div className="px-6 py-5" style={{ borderBottom: '1px solid var(--border)', background: 'var(--secondary)' }}>
-        <h2 className="text-lg font-bold flex items-center gap-2" style={{ color: 'var(--foreground)' }}>
+      {/* Header with tab switcher */}
+      <div className="px-6 pt-5" style={{ borderBottom: '1px solid var(--border)', background: 'var(--secondary)' }}>
+        <h2 className="text-lg font-bold flex items-center gap-2 mb-1" style={{ color: 'var(--foreground)' }}>
           <CreditCard className="h-5 w-5" style={{ color: 'var(--accent, #c79a63)' }} />
           Histori Pembayaran
         </h2>
-        <p className="text-xs mt-1" style={{ color: 'var(--muted-foreground)' }}>
-          Riwayat transaksi, bukti transfer, dan status verifikasi pembayaran sewa kost Anda.
-          Upload bukti bayar di sini setelah melakukan transfer.
+        <p className="text-xs mb-4" style={{ color: 'var(--muted-foreground)' }}>
+          Upload bukti transfer dan pantau status pembayaran sewa kost Anda.
         </p>
+
+        {/* Tab switcher */}
+        <div className="flex gap-1">
+          {[
+            { id: 'transactions', label: 'Riwayat Transaksi', icon: Receipt },
+            { id: 'ledger', label: 'Buku Kas (Ledger)', icon: BookOpen },
+          ].map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setActiveTab(id)}
+              className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-t-lg transition-all duration-150 cursor-pointer border-b-2"
+              style={{
+                borderColor: activeTab === id ? 'var(--primary)' : 'transparent',
+                color: activeTab === id ? 'var(--primary)' : 'var(--muted-foreground)',
+                background: 'transparent',
+              }}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
 
+      {/* Content */}
       {userBookings.length === 0 ? (
         <EmptyState
           icon={CreditCard}
@@ -57,6 +83,10 @@ export function PaymentHistory({ user }) {
           actionLabel="Cari Kamar"
           actionHref="/rooms"
         />
+      ) : activeTab === 'ledger' ? (
+        <div className="p-6">
+          <LedgerView bookings={userBookings} />
+        </div>
       ) : (
         <div className="divide-y" style={{ '--divide-color': 'var(--border)' }}>
           {userBookings.map((b) => (
